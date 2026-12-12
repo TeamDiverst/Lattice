@@ -1,11 +1,14 @@
-name: Publish Lattice to NPM
+name: Publish Lattice to GitHub Packages
 
+# TeamDiverst builds its own copy of Lattice, so Paragon does not depend on a package that one
+# person publishes. The package is @teamdiverst/lattice-editor on npm.pkg.github.com.
 on:
   release:
-    types: [ published ] # Triggers when you create a new GitHub Release
+    types: [published]
 
 permissions:
-  id-token: write
+  contents: read
+  packages: write
 
 jobs:
   publish:
@@ -22,32 +25,35 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
-          cache: 'pnpm'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "24"
+          cache: "pnpm"
+          registry-url: "https://npm.pkg.github.com"
+          scope: "@teamdiverst"
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
-      # --- NEW STEP FOR DYNAMIC VERSIONING ---
-      - name: Update package.json version based on GitHub Tag
+      # The name and repository are set here, not in package.json, so merges from upstream stay simple.
+      # GitHub Packages needs a scoped name, and links the package to the repository in package.json.
+      - name: Set the package name, repository and version
+        working-directory: packages/lattice
         run: |
-          # The github tag looks like "v1.0.1". This strips the "v" to get "1.0.1"
-          VERSION=${GITHUB_REF_NAME#v}
-          echo "Applying version $VERSION to package.json..."
-          
-          cd packages/lattice
-          # Uses npm to safely bump the version in the file without creating a git commit
-          npm version $VERSION --no-git-tag-version --allow-same-version
-      # ---------------------------------------
+          VERSION="${GITHUB_REF_NAME#v}"
+          npm pkg set name=@teamdiverst/lattice-editor
+          npm pkg set repository.url="git+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          npm pkg set publishConfig.registry=https://npm.pkg.github.com
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Run the tests
+        run: pnpm --dir packages/lattice test
 
       - name: Build Lattice package
         run: |
           cp readme.md packages/lattice/readme.md
-          cd packages/lattice
-          pnpm run build
+          pnpm --dir packages/lattice run build
 
-      - name: Publish to NPM
-        run: |
-          cd packages/lattice
-          pnpm publish --access public --no-git-checks
+      - name: Publish to GitHub Packages
+        working-directory: packages/lattice
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

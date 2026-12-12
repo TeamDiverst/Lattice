@@ -23,6 +23,8 @@ concurrency:
 jobs:
   # Build job
   build:
+    # Only the upstream repository has GitHub Pages. In a fork this job would fail on every push.
+    if: github.repository == 'ZachGagnon1/Lattice'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
